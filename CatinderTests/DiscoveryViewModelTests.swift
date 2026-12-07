@@ -2,11 +2,12 @@ import XCTest
 @testable import Catinder
 
 /// T2: discovery state machine and the one-request-in-flight rule.
-/// T4: saving the displayed cat. All tests are `async` (R-22).
+/// T4: saving the displayed cat. T6: breed filter. All tests are `async` (R-22).
 @MainActor
 final class DiscoveryViewModelTests: XCTestCase {
     private var service: ControlledCatService!
     private var store: FavoritesStore!
+    private var breedStore: BreedFilterStore!
     private var viewModel: DiscoveryViewModel!
     private var observedStates: [DiscoveryViewModel.State] = []
     private var directory: URL!
@@ -15,7 +16,8 @@ final class DiscoveryViewModelTests: XCTestCase {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("DiscoveryViewModelTests-\(UUID().uuidString)")
         service = ControlledCatService()
         store = FavoritesStore(fileURL: directory.appendingPathComponent("Favorites.json"))
-        viewModel = DiscoveryViewModel(service: service, favoritesStore: store)
+        breedStore = BreedFilterStore(fileURL: directory.appendingPathComponent("BreedFilter.json"))
+        viewModel = DiscoveryViewModel(service: service, favoritesStore: store, breedFilterStore: breedStore)
         observedStates = []
         viewModel.onStateChange = { [unowned self] in observedStates.append($0) }
     }
@@ -24,6 +26,7 @@ final class DiscoveryViewModelTests: XCTestCase {
         // Released here, inside an async context (R-22).
         viewModel = nil
         store = nil
+        breedStore = nil
         service = nil
         try? FileManager.default.removeItem(at: directory)
     }
@@ -185,10 +188,106 @@ final class DiscoveryViewModelTests: XCTestCase {
         XCTAssertEqual(service.requestCount, 1, "saving never requests a cat")
     }
 
+    // MARK: - T6: breed filter
+
+    func testSelectingABreedRequestsThatBreedAndUpdatesTheSelectionImmediately() async {
+        await loadMilo()
+        viewModel.selectBreed(.tabby)
+        XCTAssertEqual(viewModel.selectedBreed, .tabby, "selection changes on tap (R-19)")
+        XCTAssertEqual(viewModel.state, .loading)
+        XCTAssertEqual(BreedFilterStore(fileURL: directory.appendingPathComponent("BreedFilter.json")).selection, .tabby,
+                       "selection is persisted immediately (R-19)")
+
+        await service.waitForRequests(2)
+        XCTAssertEqual(service.requestedBreeds, [nil, "tabby"])
+        await finish { service.succeed(.milo) }
+        XCTAssertEqual(viewModel.state, .loaded(.milo))
+    }
+
+    func testNextAndRetryUseTheActiveFilter() async {
+        await loadMilo()
+        viewModel.selectBreed(.siamese)
+        await service.waitForRequests(2)
+        await finish { service.succeed(.luna) }
+
+        viewModel.next()
+        await service.waitForRequests(3)
+        await finish { service.fail() }
+        viewModel.retry()
+        await service.waitForRequests(4)
+        await finish { service.succeed(.luna) }
+
+        XCTAssertEqual(service.requestedBreeds, [nil, "siamese", "siamese", "siamese"])
+    }
+
+    func testSelectingWhileLoadingCancelsThenRequestsWithoutAnError() async {
+        viewModel.start()
+        await service.waitForRequests(1)
+
+        viewModel.selectBreed(.tabby)   // the first request is still pending
+        await service.waitForRequests(2)
+        XCTAssertEqual(service.maxInFlight, 1, "the new request starts only after the cancelled one finished")
+        XCTAssertEqual(service.requestedBreeds, [nil, "tabby"])
+        XCTAssertEqual(viewModel.state, .loading)
+
+        await finish { service.succeed(.milo) }
+        XCTAssertEqual(viewModel.state, .loaded(.milo))
+        XCTAssertFalse(observedStates.contains(.failed), "a cancelled request must not show an error")
+    }
+
+    func testRapidFilterTapsStillKeepOneRequestInFlight() async {
+        viewModel.start()
+        await service.waitForRequests(1)
+        viewModel.selectBreed(.tabby)
+        viewModel.selectBreed(.siamese)
+        viewModel.selectBreed(.all)
+        await service.waitForRequests(2)
+        for _ in 0..<50 { await Task.yield() }
+
+        XCTAssertEqual(service.maxInFlight, 1)
+        XCTAssertEqual(service.requestedBreeds, [nil, nil], "superseded selections never reach the service")
+        XCTAssertEqual(viewModel.selectedBreed, .all)
+        await finish { service.succeed(.luna) }
+        XCTAssertEqual(viewModel.state, .loaded(.luna))
+    }
+
+    func testTappingTheActiveFilterRequestsAgain() async {
+        await loadMilo()
+        viewModel.selectBreed(.all)   // R-18: every tap requests
+        await service.waitForRequests(2)
+        XCTAssertEqual(service.requestedBreeds, [nil, nil])
+        await finish { service.succeed(.luna) }
+    }
+
+    func testStartUsesThePersistedFilter() async {
+        breedStore.select(.siamese)
+        viewModel.start()
+        await service.waitForRequests(1)
+        XCTAssertEqual(service.requestedBreeds, ["siamese"])
+        await finish { service.succeed(.luna) }
+    }
+
+    func testFixtureFilteredSequencesShareOneService() async {
+        let viewModel = DiscoveryViewModel(service: FixtureCatService(), favoritesStore: store, breedFilterStore: breedStore)
+        var ids: [String] = []
+        func record() async {
+            await viewModel.currentTask?.value
+            if case .loaded(let cat) = viewModel.state { ids.append(cat.id) }
+        }
+        viewModel.start(); await record()                 // all: milo
+        viewModel.selectBreed(.tabby); await record()     // tabby: milo
+        viewModel.next(); await record()                  // tabby: leo
+        viewModel.next(); await record()                  // tabby: milo
+        viewModel.selectBreed(.siamese); await record()   // siamese: luna
+        viewModel.next(); await record()                  // siamese: luna
+        viewModel.selectBreed(.all); await record()       // all continues: luna
+        XCTAssertEqual(ids, ["milo", "milo", "leo", "milo", "luna", "luna", "luna"])
+    }
+
     // Integration with the real fixture (about 1 s per request).
 
     func testFixtureFailFirstThenRetryReturnsMilo() async {
-        let viewModel = DiscoveryViewModel(service: FixtureCatService(failFirst: true), favoritesStore: store)
+        let viewModel = DiscoveryViewModel(service: FixtureCatService(failFirst: true), favoritesStore: store, breedFilterStore: breedStore)
         viewModel.start()
         await viewModel.currentTask?.value
         XCTAssertEqual(viewModel.state, .failed)
@@ -199,7 +298,7 @@ final class DiscoveryViewModelTests: XCTestCase {
     }
 
     func testFixtureNextCyclesLunaLeoMilo() async {
-        let viewModel = DiscoveryViewModel(service: FixtureCatService(), favoritesStore: store)
+        let viewModel = DiscoveryViewModel(service: FixtureCatService(), favoritesStore: store, breedFilterStore: breedStore)
         viewModel.start()
         await viewModel.currentTask?.value
         var ids: [String] = []

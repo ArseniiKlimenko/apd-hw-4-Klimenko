@@ -1,17 +1,23 @@
 import UIKit
 
 /// Composition root: the one place that turns a `LaunchConfiguration` into the app's object graph.
-/// Shared dependencies (the cat service, the favorites store) are created here once
-/// and injected into the screens that need them (R-13).
+/// Shared dependencies (the cat service, the favorites store, the breed filter store) are created
+/// here once and injected into the screens that need them (R-13).
 enum AppComposition {
     static func makeRootViewController(
         configuration: LaunchConfiguration,
-        favoritesFileURL: URL = FavoritesStore.defaultFileURL()
+        favoritesFileURL: URL = FavoritesStore.defaultFileURL(),
+        breedFilterFileURL: URL = BreedFilterStore.defaultFileURL()
     ) -> UIViewController {
-        // The store is created and, if requested, reset before any screen exists.
+        // Stores are created and, if requested, reset before any screen exists.
         let favoritesStore = makeFavoritesStore(configuration: configuration, fileURL: favoritesFileURL)
+        let breedFilterStore = makeBreedFilterStore(configuration: configuration, fileURL: breedFilterFileURL)
 
-        let discoveryViewModel = DiscoveryViewModel(service: configuration.makeCatService(), favoritesStore: favoritesStore)
+        let discoveryViewModel = DiscoveryViewModel(
+            service: configuration.makeCatService(),
+            favoritesStore: favoritesStore,
+            breedFilterStore: breedFilterStore
+        )
         let discovery = DiscoveryViewController(viewModel: discoveryViewModel)
         let favorites = FavoritesViewController(store: favoritesStore)
 
@@ -27,6 +33,15 @@ enum AppComposition {
         let store = FavoritesStore(fileURL: fileURL)
         if configuration.shouldReset {
             store.removeAll()
+        }
+        return store
+    }
+
+    /// Opens the persisted breed filter; `CATINDER_RESET=1` restores `all`.
+    static func makeBreedFilterStore(configuration: LaunchConfiguration, fileURL: URL) -> BreedFilterStore {
+        let store = BreedFilterStore(fileURL: fileURL)
+        if configuration.shouldReset {
+            store.reset()
         }
         return store
     }

@@ -234,3 +234,31 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 - Two of the agent's first persistence tests could pass with broken persistence (stale disk state; reset checked only within one launch). The mutation check exposed both, and both were strengthened before the green run.
 
 **Accepted/rejected/revised decision.** As in previous assignments, I used what I call a "mutant" method to verify the tests—specifically, to check that they remained green when changes were introduced to the main codebase. This proved effective once again, allowing us to identify areas where the tests needed to be strengthened.
+
+---
+
+## Entry 10 — T6 (bonus): breed filter (2026-12-07)
+
+**Task.** Add `breed.all` / `breed.tabby` / `breed.siamese` and `breed.selection`; next and retry use the active filter; the filter persists and reset restores `all`; filter taps during a request cancel it and request the new filter with at most one request in flight. Test-first.
+
+**Output reviewed.**
+- `Catinder/BreedFilter.swift`: `BreedFilter` (`all`, `tabby`, `siamese`; `breedID` is `nil` for all) and `BreedFilterStore` (JSON `{"version":1,"selection":...}`, immediate atomic writes, unreadable file → `all`).
+- `Catinder/DiscoveryViewModel.swift`: receives the filter store; `selectedBreed`; `selectBreed(_:)` saves the selection immediately, cancels the current task and starts a request that first awaits the cancelled one. A generation counter lets only the latest request change `state` or clear `currentTask`. A `CancellationError` never produces `.failed`. `next()` / `retry()` keep the single-request guard and use the active filter.
+- `Catinder/DiscoveryViewController.swift`: filter row (three always-enabled buttons; the selected one has `isSelected` and a filled style) and the `breed.selection` label (value = key). The content's vertical centering has a lower priority so it never overlaps the filter row.
+- `Catinder/AppComposition.swift`: `makeBreedFilterStore(configuration:fileURL:)` resets to `all` for `CATINDER_RESET=1`, before any screen. `Catinder/AccessibilityID.swift`: `breedSelection`, `breed(_:)`.
+- Tests: `CatinderTests/BreedFilterStoreTests.swift` (6); `CatinderTests/DiscoveryViewModelTests.swift` (+7: breed in requests, next/retry use the filter, cancel-then-request without an error and with `maxInFlight == 1`, rapid taps, re-tap requests again, start uses the persisted filter, fixture sequences shared across filters); `CatinderTests/ControlledCatService.swift` (cancellation via `withTaskCancellationHandler`, `maxInFlight`); `CatinderUITests/BreedFilterUITests.swift` (6: selection values, tabby and siamese cycles, persistence + reset, favorites unchanged + filtered save/remove, filter tap while loading).
+
+**Decision.** Implements R-11, R-12, R-16, R-18 and R-19. Superseded requests that are still waiting never reach the service.
+
+**Verification.**
+- Red: UI 6/6 failed (no `breed.*` elements); unit tests failed to build (`cannot find type 'BreedFilterStore'`).
+- Green: README command, 72 tests passed (46 unit, 26 UI), no warnings.
+- Simulator: filter row with "Filter: All"; tapping Siamese shows Luna and "Filter: Siamese"; the app log has no Auto Layout conflicts.
+- Protected files unchanged vs `4fb60e2`.
+
+**Artifacts.** The files above; PLAN.md: a risk row (a late result dropped in a narrow window) and run rows.
+
+**Agent mistakes / corrections.**
+- While editing `DiscoveryViewModelTests.swift` with a script, the agent expected 3 matches where there were 2 (it had already replaced one earlier in the same script). The assertion stopped the script before writing. The agent's second attempt also wrote nothing (it had dropped the write and the test block). The third attempt applied all edits. The file was confirmed unchanged between attempts.
+
+**Accepted/rejected/revised decision.** The bonus task was also completed without any issues, thanks to the well-chosen work format and appropriate solutions selected earlier.

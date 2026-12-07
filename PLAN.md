@@ -117,6 +117,7 @@ Every task is done test-first: write the tests, run them red for the right reaso
 | Name clash with grader files | Ungradable submission | Never use `HW4GradingTests` or `CatinderUITests` as names. Shared UI-test helpers use `Catinder`-prefixed type names (`CatinderUITestLauncher`), not generic extensions on `XCUIApplication`, because grader files compile into the same target |
 | A new synchronous unit test releases an app class (R-22) | The test host crashes ("Restarting after unexpected exit") | Unit tests that create app classes are written `async`; the reason is documented at the top of `FavoritesStoreTests.swift`. A crash report names `swift_task_deinitOnExecutor` |
 | Grader queries an element by a different type than ours | Element not found | Use the natural UIKit type for each contract element: `cat.loading` is a `UIActivityIndicatorView` (activity indicator), `cat.name` / `cat.error` are labels (static text), `cat.image` is a `UIImageView` (image), actions are `UIButton`s |
+| A filter tap lands after the fixture already returned a cat but before the view model handled it | That (now superseded) cat is dropped, so its filter's sequence silently advances by one | Very narrow window: cancellation during the fixture's 1 s sleep throws before the sequence advances (verified). Only the latest request may update the screen (generation counter) |
 | `fail-first` + filter tap during the first request | The second request also fails (verified fixture behavior) | Expected: error state with retry; covered by a test in T6 |
 
 ## Test runs
@@ -142,3 +143,6 @@ Every task is done test-first: write the tests, run them red for the right reaso
 | 2026-12-07 | T5 mutant A, strengthened tests | 5/5 failed as expected | — |
 | 2026-12-07 | T5 mutant B (scratch copy, removal not written) | 2/5 failed as expected: `testRemovedCatStaysRemovedAcrossTwoRelaunches` (`["milo", "luna"]` ≠ `["luna"]`), `testSavedFeedbackFollowsDiskAcrossRelaunches` (`"Saved"` ≠ `"Favorite"`); the other 3 do not remove cats | — |
 | 2026-12-07 | T5 green: README command on the real code | `TEST SUCCEEDED`: 53 tests (33 unit, 20 UI), 0 failures, no warnings | — |
+| 2026-12-07 | T6 red: `-only-testing:CatinderUITests/BreedFilterUITests` | `TEST FAILED` as expected (6/6): `breed.tabby` / `breed.siamese` not found, `breed.selection must start as all`, filters not hittable while loading | Implement the filter |
+| 2026-12-07 | T6 red: `-only-testing:CatinderTests` | Build failed as expected: `cannot find type 'BreedFilterStore' in scope` | Implement the store and view model API |
+| 2026-12-07 | T6 green: README command | `TEST SUCCEEDED`: 72 tests (46 unit, 26 UI), 0 failures, no warnings | Simulator: filter row, `Filter: All` → tap Siamese → Luna, `Filter: Siamese`; no Auto Layout conflicts in the app log |

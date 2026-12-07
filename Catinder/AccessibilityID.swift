@@ -14,4 +14,7 @@ enum AccessibilityID {
     static let favoritesEmpty = "favorites.empty"
     static func favorite(_ catID: String) -> String { "favorite.\(catID)" }
     static func favoriteRemove(_ catID: String) -> String { "favorite.remove.\(catID)" }
+
+    static let breedSelection = "breed.selection"
+    static func breed(_ filter: BreedFilter) -> String { "breed.\(filter.rawValue)" }
 }

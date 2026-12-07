@@ -3,20 +3,31 @@ import XCTest
 
 /// Test double for `CatService`: every request stays pending until the test resolves it.
 /// Lets unit tests observe the "in flight" state and count requests deterministically.
+/// Cancelling the calling task finishes its request with `CancellationError`, like the fixture's `Task.sleep`.
 @MainActor
 final class ControlledCatService: CatService {
     struct Failure: Error {}
 
     private(set) var requestedBreeds: [String?] = []
-    private var pending: [CheckedContinuation<Cat, Error>] = []
+    /// The largest number of requests that were pending at the same time.
+    private(set) var maxInFlight = 0
+    private var pending: [(id: Int, continuation: CheckedContinuation<Cat, Error>)] = []
+    private var lastID = 0
 
     var requestCount: Int { requestedBreeds.count }
     var pendingCount: Int { pending.count }
 
     func nextCat(breedID: String?) async throws -> Cat {
         requestedBreeds.append(breedID)
-        return try await withCheckedThrowingContinuation { continuation in
-            pending.append(continuation)
+        lastID += 1
+        let id = lastID
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending.append((id, continuation))
+                maxInFlight = max(maxInFlight, pending.count)
+            }
+        } onCancel: {
+            Task { @MainActor in self.cancelRequest(id) }
         }
     }
 
@@ -30,11 +41,16 @@ final class ControlledCatService: CatService {
     }
 
     func succeed(_ cat: Cat) {
-        pending.removeFirst().resume(returning: cat)
+        pending.removeFirst().continuation.resume(returning: cat)
     }
 
     func fail() {
-        pending.removeFirst().resume(throwing: Failure())
+        pending.removeFirst().continuation.resume(throwing: Failure())
+    }
+
+    private func cancelRequest(_ id: Int) {
+        guard let index = pending.firstIndex(where: { $0.id == id }) else { return }
+        pending.remove(at: index).continuation.resume(throwing: CancellationError())
     }
 }
 

@@ -3,6 +3,7 @@ import Foundation
 /// Discovery screen logic, independent of UIKit (R-2).
 /// Owns the launch's cat service and guarantees at most one request in flight (R-5).
 /// Saves the displayed cat into the shared favorites store (R-13, R-24).
+/// Requests use the persisted breed filter (bonus, R-12, R-16, R-18, R-19).
 @MainActor
 final class DiscoveryViewModel {
     enum State: Equatable {
@@ -24,11 +25,15 @@ final class DiscoveryViewModel {
 
     private let service: any CatService
     private let favoritesStore: FavoritesStore
+    private let breedFilterStore: BreedFilterStore
     private var hasStarted = false
+    /// Incremented for every request; only the latest one may change `state` or clear `currentTask`.
+    private var requestGeneration = 0
 
-    init(service: any CatService, favoritesStore: FavoritesStore) {
+    init(service: any CatService, favoritesStore: FavoritesStore, breedFilterStore: BreedFilterStore) {
         self.service = service
         self.favoritesStore = favoritesStore
+        self.breedFilterStore = breedFilterStore
     }
 
     /// `true` when a cat is displayed and it is in the favorites store (R-23).
@@ -36,6 +41,11 @@ final class DiscoveryViewModel {
     var isCurrentCatSaved: Bool {
         guard case .loaded(let cat) = state else { return false }
         return favoritesStore.contains(id: cat.id)
+    }
+
+    /// The active breed filter (persisted).
+    var selectedBreed: BreedFilter {
+        breedFilterStore.selection
     }
 
     /// Requests the first cat. Runs only once per view model, so the screen
@@ -63,19 +73,44 @@ final class DiscoveryViewModel {
         favoritesStore.add(cat)
     }
 
+    /// `breed.<key>`: select a filter and request a cat for it.
+    /// The selection changes and is saved immediately (R-19). Every tap requests, even on the
+    /// active filter (R-18). A pending request is cancelled, and the new one starts only after
+    /// it has finished, so at most one request is ever in flight (R-12).
+    func selectBreed(_ filter: BreedFilter) {
+        hasStarted = true
+        breedFilterStore.select(filter)
+        let previous = currentTask
+        previous?.cancel()
+        startRequest(after: previous)
+    }
+
     private func requestNextCat() {
-        // The flag is checked and set synchronously, before any `await`,
-        // so a second tap while the first request is suspended is ignored.
+        // Checked and set synchronously, before any `await`,
+        // so a second tap while a request is suspended is ignored.
         guard currentTask == nil else { return }
+        startRequest(after: nil)
+    }
+
+    private func startRequest(after previous: Task<Void, Never>?) {
+        requestGeneration += 1
+        let generation = requestGeneration
+        let breedID = breedFilterStore.selection.breedID
         state = .loading
         currentTask = Task {
-            do {
-                let cat = try await service.nextCat(breedID: nil)
-                state = .loaded(cat)
-            } catch {
-                state = .failed
+            await previous?.value   // a cancelled request finishes before the next one starts
+            defer {
+                if generation == requestGeneration { currentTask = nil }
             }
-            currentTask = nil
+            // Superseded by another filter tap while waiting: never reach the service.
+            guard !Task.isCancelled else { return }
+            do {
+                let cat = try await service.nextCat(breedID: breedID)
+                if generation == requestGeneration { state = .loaded(cat) }
+            } catch {
+                // A cancelled request is replaced by a newer one and must not show an error.
+                if generation == requestGeneration, !(error is CancellationError) { state = .failed }
+            }
         }
     }
 }

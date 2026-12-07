@@ -1,11 +1,22 @@
 import UIKit
 
-/// Discovery tab. T1: placeholder that owns the launch's cat service; T2 adds the view model and UI.
+/// Discovery tab: renders `DiscoveryViewModel.State` and forwards taps (R-2).
+/// Visibility per state follows R-4. Controls that are unavailable are hidden *and* disabled,
+/// because a disabled control is still hittable for XCUITest.
 final class DiscoveryViewController: UIViewController {
-    private let service: any CatService
+    private let viewModel: DiscoveryViewModel
 
-    init(service: any CatService) {
-        self.service = service
+    private let imageView = UIImageView()
+    private let nameLabel = UILabel()
+    private let breedLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .large)
+    private let errorLabel = UILabel()
+    private let nextButton = UIButton(configuration: .filled())
+    private let favoriteButton = UIButton(configuration: .tinted())
+    private let retryButton = UIButton(configuration: .filled())
+
+    init(viewModel: DiscoveryViewModel) {
+        self.viewModel = viewModel
         super.init(nibName: nil, bundle: nil)
         tabBarItem = UITabBarItem(title: "Discover", image: UIImage(systemName: "cat"), selectedImage: UIImage(systemName: "cat.fill"))
         tabBarItem.accessibilityIdentifier = AccessibilityID.navDiscovery
@@ -17,5 +28,118 @@ final class DiscoveryViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        configureViews()
+        layoutViews()
+
+        viewModel.onStateChange = { [weak self] state in self?.render(state) }
+        render(viewModel.state)
+        // viewDidLoad runs once per controller, and start() is idempotent:
+        // switching tabs never triggers another request.
+        viewModel.start()
+    }
+
+    // MARK: - Rendering
+
+    private func render(_ state: DiscoveryViewModel.State) {
+        let cat: Cat?
+        if case .loaded(let loaded) = state { cat = loaded } else { cat = nil }
+        let isLoading = state == .loading
+        let isFailed = state == .failed
+
+        spinner.isHidden = !isLoading
+        if isLoading { spinner.startAnimating() } else { spinner.stopAnimating() }
+
+        imageView.isHidden = cat == nil
+        nameLabel.isHidden = cat == nil
+        breedLabel.isHidden = cat == nil
+        if let cat {
+            imageView.image = UIImage(systemName: cat.imageName)
+            imageView.accessibilityLabel = "Photo of \(cat.id.capitalized)"
+            nameLabel.text = cat.id.capitalized
+            nameLabel.accessibilityValue = cat.id   // contract: value is the cat ID
+            breedLabel.text = cat.breedName
+        }
+
+        errorLabel.isHidden = !isFailed
+        setAvailable(retryButton, isFailed)
+        setAvailable(nextButton, !isLoading)    // loaded or failed (R-4, option a)
+        setAvailable(favoriteButton, cat != nil)
+    }
+
+    private func setAvailable(_ button: UIButton, _ available: Bool) {
+        button.isHidden = !available
+        button.isEnabled = available
+    }
+
+    // MARK: - Setup
+
+    private func configureViews() {
+        imageView.contentMode = .scaleAspectFit
+        imageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 140)
+        imageView.tintColor = .systemOrange
+        imageView.isAccessibilityElement = true
+        imageView.accessibilityIdentifier = AccessibilityID.catImage
+
+        nameLabel.font = .preferredFont(forTextStyle: .largeTitle)
+        nameLabel.adjustsFontForContentSizeCategory = true
+        nameLabel.textAlignment = .center
+        nameLabel.accessibilityIdentifier = AccessibilityID.catName
+
+        breedLabel.font = .preferredFont(forTextStyle: .title3)
+        breedLabel.adjustsFontForContentSizeCategory = true
+        breedLabel.textColor = .secondaryLabel
+        breedLabel.textAlignment = .center
+
+        spinner.hidesWhenStopped = false
+        spinner.accessibilityIdentifier = AccessibilityID.catLoading
+
+        errorLabel.text = "Couldn't load a cat. Please try again."
+        errorLabel.font = .preferredFont(forTextStyle: .body)
+        errorLabel.adjustsFontForContentSizeCategory = true
+        errorLabel.textColor = .systemRed
+        errorLabel.textAlignment = .center
+        errorLabel.numberOfLines = 0
+        errorLabel.accessibilityIdentifier = AccessibilityID.catError
+
+        configure(nextButton, title: "Next cat", symbol: "arrow.right", id: AccessibilityID.catNext) { [weak self] in
+            self?.viewModel.next()
+        }
+        configure(retryButton, title: "Retry", symbol: "arrow.clockwise", id: AccessibilityID.catRetry) { [weak self] in
+            self?.viewModel.retry()
+        }
+        // The save action is wired in T4 (R-20); T2 implements its visibility only.
+        configure(favoriteButton, title: "Favorite", symbol: "heart", id: AccessibilityID.catFavorite) {}
+    }
+
+    private func configure(_ button: UIButton, title: String, symbol: String, id: String, action: @escaping () -> Void) {
+        button.configuration?.title = title
+        button.configuration?.image = UIImage(systemName: symbol)
+        button.configuration?.imagePadding = 8
+        button.configuration?.buttonSize = .large
+        button.accessibilityIdentifier = id
+        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+    }
+
+    private func layoutViews() {
+        let actions = UIStackView(arrangedSubviews: [favoriteButton, nextButton])
+        actions.axis = .horizontal
+        actions.spacing = 12
+
+        let content = UIStackView(arrangedSubviews: [imageView, nameLabel, breedLabel, spinner, errorLabel, retryButton, actions])
+        content.axis = .vertical
+        content.alignment = .center
+        content.spacing = 16
+        content.setCustomSpacing(32, after: breedLabel)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(content)
+
+        let guide = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            content.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
+            content.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
+            content.leadingAnchor.constraint(greaterThanOrEqualTo: guide.leadingAnchor, constant: 24),
+            content.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor, constant: -24),
+            errorLabel.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, constant: -48)
+        ])
     }
 }

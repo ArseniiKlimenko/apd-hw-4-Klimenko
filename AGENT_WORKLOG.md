@@ -125,3 +125,32 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 - In chat the agent first reported the green run as "9 tests"; the correct count is 10.
 
 **Accepted/rejected/revised decision.** I checked the agent's report for this step and everything went exactly as we planned. I tested it myself, and it all works. It’s really convenient that Claude Code now includes a fully functional iOS simulator; you can test and view the changes the agent makes without ever leaving the application.
+
+---
+
+## Entry 6 — T2: discovery view model and screen (2026-12-07)
+
+**Task.** Implement discovery: loading / loaded / failed states, retry and next against the same service, one request in flight, per-state visibility (R-4), and `cat.favorite` visibility (R-20). Test-first.
+
+**Output reviewed.**
+- `Catinder/DiscoveryViewModel.swift`: `@MainActor` class with `State { loading, loaded(Cat), failed }`, `onStateChange`, and a stored `currentTask`. `requestNextCat()` checks and sets `currentTask` synchronously before any `await`. `start()` runs once per view model.
+- `Catinder/DiscoveryViewController.swift`: renders the state. Unavailable controls are hidden **and** disabled; `cat.name` has value = cat ID and a capitalized visible name; `cat.image` shows the SF Symbol from `imageName`. The favorite button has no action yet (T4).
+- `Catinder/AppComposition.swift`: creates the view model with the launch's service. `Catinder/AccessibilityID.swift`: discovery identifiers.
+- Tests: `CatinderTests/ControlledCatService.swift` (fake whose requests stay pending until the test resolves them), `CatinderTests/DiscoveryViewModelTests.swift` (9 fake-based + 2 fixture integration tests), `CatinderUITests/DiscoveryUITests.swift` (loading, success, next cycle, fail-first + retry, no request on tab return). `CatinderUITestLauncher.waitForValue` was added.
+
+**Decision.** Implements R-2, R-4 (option a), R-5, R-10 and R-20 (new: add `cat.favorite` in T2, wire saving in T4). The element types follow UIKit defaults; the grader querying another type is listed as a risk in PLAN.md.
+
+**Verification.**
+- Red: UI 5/5 failed on missing elements; unit tests failed to build (`cannot find type 'DiscoveryViewModel'`).
+- Green: 26 tests passed (17 unit, 9 UI).
+- Simulator: success (Milo, Tabby, Favorite, Next), loading (spinner only), fail-first (error, Retry, Next) and Retry leading to Milo.
+- Protected files unchanged vs `4fb60e2`.
+
+**Artifacts.** The files above; PLAN.md: R-20, a risk row and run rows.
+
+**Agent mistakes / corrections.**
+- The agent repeated a T1 mistake: two `waitForValue` assertions in the new UI tests had no messages. They were added after the red run.
+- The first green build had 3 warnings in the test helper: static `Cat.milo` etc. read the `@MainActor` fixture array from a nonisolated context, which is an error in Swift 6. Fixed with `@MainActor` computed properties; unit tests rerun 17/17 without warnings.
+- The open Xcode re-serialized `project.pbxproj` twice during T2; both times it was restored with `git restore` before the next run.
+
+**Accepted/rejected/revised decision.** TODO (student)

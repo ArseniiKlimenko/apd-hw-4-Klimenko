@@ -46,6 +46,7 @@ All decisions were made by the student. The agent proposed options and a recomme
 | R-17 | Task order | T0 (docs) first, then T1–T7 | Secures the repository-evidence point and keeps the decision log current. | yes |
 | R-18 | Bonus: tap on the already active filter | Every tap requests the next cat for that filter | The spec says selecting a filter requests a cat; one uniform rule. | yes |
 | R-19 | Bonus: when `breed.selection` changes | Immediately on tap (and persisted immediately) | The value is observable right after the tap, even while loading; retry uses the selected filter. | yes |
+| R-20 | When to add `cat.favorite` | In T2 with its per-state visibility; the save action is wired in T4 | The whole R-4 visibility rule is implemented and tested in one place, including "favorite not hittable while loading". | yes |
 
 ## Milestones
 
@@ -109,6 +110,7 @@ Every task is done test-first: write the tests, run them red for the right reaso
 | Flaky UI tests (timing) | False failures | `waitForExistence` / value predicates with explicit timeouts; the `loading` scenario for pending-state checks |
 | Xcode rewrites `project.pbxproj` | Broken scheme or target | Add files only on disk; check the diff of `Catinder.xcodeproj` before each commit. Observed in T1: open Xcode re-serialized the file when new files appeared (cosmetic only); restored with `git restore` |
 | Name clash with grader files | Ungradable submission | Never use `HW4GradingTests` or `CatinderUITests` as names. Shared UI-test helpers use `Catinder`-prefixed type names (`CatinderUITestLauncher`), not generic extensions on `XCUIApplication`, because grader files compile into the same target |
+| Grader queries an element by a different type than ours | Element not found | Use the natural UIKit type for each contract element: `cat.loading` is a `UIActivityIndicatorView` (activity indicator), `cat.name` / `cat.error` are labels (static text), `cat.image` is a `UIImageView` (image), actions are `UIButton`s |
 | `fail-first` + filter tap during the first request | The second request also fails (verified fixture behavior) | Expected: error state with retry; covered by a test in T6 |
 
 ## Test runs
@@ -120,3 +122,6 @@ Every task is done test-first: write the tests, run them red for the right reaso
 | 2026-12-07 | T1 red: `-only-testing:CatinderUITests/NavigationUITests` on the starter app | `TEST FAILED` as expected: `nav.discovery missing`, `nav.favorites missing` (3/3 failed) | Implement the tab bar |
 | 2026-12-07 | T1 red: `-only-testing:CatinderTests/LaunchConfigurationTests` | Build failed as expected: `cannot find 'LaunchConfiguration' in scope` | Implement `LaunchConfiguration` |
 | 2026-12-07 | T1 green: `-only-testing` `LaunchConfigurationTests`, `NavigationUITests` + both starter tests | `TEST SUCCEEDED`: 10 tests, 0 failures, no compiler warnings | Simulator screenshots: Discover selected on launch; Favorites selected after tap |
+| 2026-12-07 | T2 red: `-only-testing:CatinderUITests/DiscoveryUITests` | `TEST FAILED` as expected (5/5): `cat.loading missing`, `cat.error missing`, `first cat must be milo` | Implement the discovery screen |
+| 2026-12-07 | T2 red: `-only-testing:CatinderTests/DiscoveryViewModelTests` | Build failed as expected: `cannot find type 'DiscoveryViewModel' in scope` | Implement the view model |
+| 2026-12-07 | T2 green: `-only-testing:CatinderTests` + `DiscoveryUITests`, `NavigationUITests`, starter UI test | `TEST SUCCEEDED`: 26 tests (17 unit, 9 UI), 0 failures | 3 Swift 6 isolation warnings in the test helper fixed; unit tests rerun: 17/17, no warnings. Simulator: success, loading, fail-first and retry states checked |

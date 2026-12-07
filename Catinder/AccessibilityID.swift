@@ -2,4 +2,12 @@
 enum AccessibilityID {
     static let navDiscovery = "nav.discovery"
     static let navFavorites = "nav.favorites"
+
+    static let catLoading = "cat.loading"
+    static let catImage = "cat.image"
+    static let catName = "cat.name"
+    static let catError = "cat.error"
+    static let catRetry = "cat.retry"
+    static let catNext = "cat.next"
+    static let catFavorite = "cat.favorite"
 }

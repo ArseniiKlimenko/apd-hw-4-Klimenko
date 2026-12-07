@@ -5,7 +5,8 @@ import UIKit
 /// and injected into the screens that need them.
 enum AppComposition {
     static func makeRootViewController(configuration: LaunchConfiguration) -> UIViewController {
-        let discovery = DiscoveryViewController(service: configuration.makeCatService())
+        let discoveryViewModel = DiscoveryViewModel(service: configuration.makeCatService())
+        let discovery = DiscoveryViewController(viewModel: discoveryViewModel)
         let favorites = FavoritesViewController()
 
         let tabs = UITabBarController()

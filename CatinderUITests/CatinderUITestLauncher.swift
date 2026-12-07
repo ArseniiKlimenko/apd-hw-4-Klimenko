@@ -18,4 +18,12 @@ enum CatinderUITestLauncher {
     }
 
     static let timeout: TimeInterval = 10
+
+    /// Waits until `element` exists and its accessibility value equals `value`.
+    @discardableResult
+    static func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = timeout) -> Bool {
+        let predicate = NSPredicate(format: "exists == true AND value == %@", value)
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
 }

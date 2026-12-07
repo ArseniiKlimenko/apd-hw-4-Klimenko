@@ -73,6 +73,13 @@ final class DiscoveryViewModel {
         favoritesStore.add(cat)
     }
 
+    /// R-27 (long press on a saved `cat.favorite`): removes the displayed cat from favorites.
+    /// Does nothing unless a cat is loaded; never requests a cat.
+    func unfavorite() {
+        guard case .loaded(let cat) = state else { return }
+        favoritesStore.remove(id: cat.id)
+    }
+
     /// `breed.<key>`: select a filter and request a cat for it.
     /// The selection changes and is saved immediately (R-19). Every tap requests, even on the
     /// active filter (R-18). A pending request is cancelled, and the new one starts only after

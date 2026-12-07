@@ -262,3 +262,33 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 - While editing `DiscoveryViewModelTests.swift` with a script, the agent expected 3 matches where there were 2 (it had already replaced one earlier in the same script). The assertion stopped the script before writing. The agent's second attempt also wrote nothing (it had dropped the write and the test block). The third attempt applied all edits. The file was confirmed unchanged between attempts.
 
 **Accepted/rejected/revised decision.** The bonus task was also completed without any issues, thanks to the well-chosen work format and appropriate solutions selected earlier.
+
+---
+
+## Entry 11 — Polish: per-cat colors and long-press removal (2026-12-07)
+
+**Task.** Student request: give the three cats different colors, and let a second press on the filled favorite button remove the cat and reset the button.
+
+**Output reviewed.**
+- The agent pointed out that a tap-toggle on `cat.favorite` contradicts the spec ("saving an already saved cat is idempotent") and the graded "idempotent re-add" (Favorites, 3 points). It proposed a tap-toggle (risky), a long-press menu, or a separate Remove button. The long-press approach was first verified in a scratch app: taps trigger only the primary action, and the menu appears only on a long press.
+- `Catinder/CatAppearance.swift`: tint by cat ID (Milo `systemOrange`, Luna `systemGray`, Leo `systemBrown`, others `secondaryLabel`), used by `DiscoveryViewController` and `FavoriteCell`.
+- `Catinder/DiscoveryViewModel.swift`: `unfavorite()` removes the displayed cat (only when loaded; never requests).
+- `Catinder/DiscoveryViewController.swift`: while saved, `cat.favorite` has a `UIMenu` with a destructive "Remove from Favorites" item (`showsMenuAsPrimaryAction = false`), a VoiceOver custom action with the same name, and a hint. While not saved, there is no menu.
+- Tests: `CatinderTests/CatAppearanceTests.swift` (2), `CatinderTests/DiscoveryViewModelTests.swift` (+3 `unfavorite` tests), `CatinderUITests/FavoriteMenuUITests.swift` (3: long press removes and resets the button; taps never open the menu or remove; long press on an unsaved cat offers no removal).
+
+**Decision.** The student chose R-27 = long press (the agent's recommendation) and R-28 = the proposed palette. R-26 = clean-clone result in chat only.
+
+**Verification.**
+- UI red (with the unit edits temporarily set aside): the main test failed on the missing menu. The unsaved long-press test failed on a wrong expectation of the agent's (see below). The idempotency guard passed, since that behaviour already existed.
+- Unit red: build failed with `cannot find 'CatAppearance' in scope`.
+- Green: README command, 80 tests passed (51 unit, 29 UI), no warnings.
+- Simulator: three distinct colors on discovery and in favorites; long press on "Saved" shows "Remove from Favorites"; dismissing the menu keeps the cat saved.
+- Protected files unchanged vs `4fb60e2`.
+
+**Artifacts.** The files above; PLAN.md: R-26, R-27, R-28 and run rows.
+
+**Agent mistakes / corrections.**
+- The agent added the unit tests before running the UI tests red. The non-compiling unit tests then blocked the whole scheme, so the UI red run did not execute. Fix: both unit-test files were copied to the scratchpad, set aside (one removed, one restored from `HEAD`), the UI red run was done, and the files were copied back (compared byte-for-byte).
+- The agent's first unsaved long-press test also asserted the label stays "Favorite". UIKit treats a long press on a button without a menu as a tap, which saves. The test was over-specified and now only asserts that no removal menu appears.
+
+**Accepted/rejected/revised decision.** Everything is done. I also made the cats different colors and added the ability to remove cats from your favorites list directly from the Discovery screen—it’s just more intuitive and convenient that way.

@@ -27,6 +27,7 @@ final class FavoriteCell: UITableViewCell {
 
     func configure(with cat: Cat, onRemove: @escaping () -> Void) {
         catImageView.image = UIImage(systemName: cat.imageName)
+        catImageView.tintColor = CatAppearance.tintColor(forCatID: cat.id)   // R-28
         nameLabel.text = cat.id.capitalized
         nameLabel.accessibilityIdentifier = AccessibilityID.favorite(cat.id)
         nameLabel.accessibilityValue = cat.id   // contract: value is the cat ID
@@ -38,7 +39,6 @@ final class FavoriteCell: UITableViewCell {
 
     private func configureViews() {
         catImageView.contentMode = .scaleAspectFit
-        catImageView.tintColor = .systemOrange
         catImageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title1)
 
         nameLabel.font = .preferredFont(forTextStyle: .headline)

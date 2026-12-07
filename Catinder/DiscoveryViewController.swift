@@ -64,6 +64,7 @@ final class DiscoveryViewController: UIViewController {
         breedLabel.isHidden = cat == nil
         if let cat {
             imageView.image = UIImage(systemName: cat.imageName)
+            imageView.tintColor = CatAppearance.tintColor(forCatID: cat.id)   // R-28
             imageView.accessibilityLabel = "Photo of \(cat.id.capitalized)"
             nameLabel.text = cat.id.capitalized
             nameLabel.accessibilityValue = cat.id   // contract: value is the cat ID
@@ -90,10 +91,30 @@ final class DiscoveryViewController: UIViewController {
 
     /// R-23: "Saved" with a filled heart once the cat is in the store.
     /// The button stays enabled; tapping again is a no-op in the store.
+    /// R-27: while saved, a long press opens "Remove from Favorites" (also a VoiceOver action).
     private func renderSavedFeedback() {
         let saved = viewModel.isCurrentCatSaved
         favoriteButton.configuration?.title = saved ? "Saved" : "Favorite"
         favoriteButton.configuration?.image = UIImage(systemName: saved ? "heart.fill" : "heart")
+        favoriteButton.menu = saved ? removeFromFavoritesMenu : nil
+        favoriteButton.accessibilityHint = saved ? "Touch and hold to remove from favorites." : nil
+        favoriteButton.accessibilityCustomActions = saved
+            ? [UIAccessibilityCustomAction(name: "Remove from Favorites") { [weak self] _ in
+                self?.removeFromFavorites()
+                return true
+            }]
+            : nil
+    }
+
+    private lazy var removeFromFavoritesMenu = UIMenu(children: [
+        UIAction(title: "Remove from Favorites", image: UIImage(systemName: "heart.slash"), attributes: .destructive) { [weak self] _ in
+            self?.removeFromFavorites()
+        }
+    ])
+
+    private func removeFromFavorites() {
+        viewModel.unfavorite()
+        renderSavedFeedback()
     }
 
     private func setAvailable(_ button: UIButton, _ available: Bool) {
@@ -106,7 +127,6 @@ final class DiscoveryViewController: UIViewController {
     private func configureViews() {
         imageView.contentMode = .scaleAspectFit
         imageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 140)
-        imageView.tintColor = .systemOrange
         imageView.isAccessibilityElement = true
         imageView.accessibilityIdentifier = AccessibilityID.catImage
 
@@ -142,6 +162,8 @@ final class DiscoveryViewController: UIViewController {
             viewModel.favorite()
             renderSavedFeedback()
         }
+        // A tap is always the primary action (an idempotent save); the menu needs a long press.
+        favoriteButton.showsMenuAsPrimaryAction = false
 
         for filter in BreedFilter.allCases {
             filterButtons[filter] = makeFilterButton(filter)

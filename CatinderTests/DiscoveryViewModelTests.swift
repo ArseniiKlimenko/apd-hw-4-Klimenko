@@ -188,6 +188,34 @@ final class DiscoveryViewModelTests: XCTestCase {
         XCTAssertEqual(service.requestCount, 1, "saving never requests a cat")
     }
 
+    // MARK: - R-27: removing the displayed cat from favorites
+
+    func testUnfavoriteRemovesTheDisplayedCat() async {
+        await loadMilo()
+        viewModel.favorite()
+        viewModel.unfavorite()
+        XCTAssertEqual(store.cats, [])
+        XCTAssertFalse(viewModel.isCurrentCatSaved)
+        XCTAssertEqual(service.requestCount, 1, "removing never requests a cat")
+    }
+
+    func testUnfavoriteKeepsOtherFavorites() async {
+        store.add(.luna)
+        await loadMilo()
+        viewModel.favorite()
+        viewModel.unfavorite()
+        XCTAssertEqual(store.cats, [.luna])
+    }
+
+    func testUnfavoriteDoesNothingWithoutALoadedCat() async {
+        store.add(.milo)
+        viewModel.start()
+        await service.waitForRequests(1)
+        viewModel.unfavorite()   // still loading
+        XCTAssertEqual(store.cats, [.milo])
+        await finish { service.succeed(.milo) }
+    }
+
     // MARK: - T6: breed filter
 
     func testSelectingABreedRequestsThatBreedAndUpdatesTheSelectionImmediately() async {

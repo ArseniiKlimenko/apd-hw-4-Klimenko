@@ -2,17 +2,36 @@ import XCTest
 @testable import Catinder
 
 /// T2: discovery state machine and the one-request-in-flight rule.
+/// T4: saving the displayed cat. All tests are `async` (R-22).
 @MainActor
 final class DiscoveryViewModelTests: XCTestCase {
     private var service: ControlledCatService!
+    private var store: FavoritesStore!
     private var viewModel: DiscoveryViewModel!
     private var observedStates: [DiscoveryViewModel.State] = []
+    private var directory: URL!
 
     override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("DiscoveryViewModelTests-\(UUID().uuidString)")
         service = ControlledCatService()
-        viewModel = DiscoveryViewModel(service: service)
+        store = FavoritesStore(fileURL: directory.appendingPathComponent("Favorites.json"))
+        viewModel = DiscoveryViewModel(service: service, favoritesStore: store)
         observedStates = []
         viewModel.onStateChange = { [unowned self] in observedStates.append($0) }
+    }
+
+    override func tearDown() async throws {
+        // Released here, inside an async context (R-22).
+        viewModel = nil
+        store = nil
+        service = nil
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func loadMilo() async {
+        viewModel.start()
+        await service.waitForRequests(1)
+        await finish { service.succeed(.milo) }
     }
 
     /// Resolves the in-flight request and waits until the view model has handled it.
@@ -23,7 +42,7 @@ final class DiscoveryViewModelTests: XCTestCase {
         await task?.value
     }
 
-    func testInitialStateIsLoadingAndNothingIsRequestedBeforeStart() {
+    func testInitialStateIsLoadingAndNothingIsRequestedBeforeStart() async {
         XCTAssertEqual(viewModel.state, .loading)
         XCTAssertEqual(service.requestCount, 0)
     }
@@ -122,10 +141,54 @@ final class DiscoveryViewModelTests: XCTestCase {
         XCTAssertEqual(observedStates, [.loading, .failed, .loading, .loaded(.milo)])
     }
 
+    // MARK: - T4: saving the displayed cat
+
+    func testFavoriteSavesTheLoadedCatOnce() async {
+        await loadMilo()
+        XCTAssertFalse(viewModel.isCurrentCatSaved)
+
+        viewModel.favorite()
+        XCTAssertTrue(viewModel.isCurrentCatSaved)
+        viewModel.favorite()
+        XCTAssertEqual(store.cats, [.milo], "saving twice is idempotent")
+    }
+
+    func testFavoriteDoesNothingWhileLoading() async {
+        viewModel.start()
+        await service.waitForRequests(1)
+        viewModel.favorite()
+        XCTAssertEqual(store.cats, [])
+        XCTAssertFalse(viewModel.isCurrentCatSaved)
+        await finish { service.succeed(.milo) }
+    }
+
+    func testFavoriteDoesNothingAfterFailure() async {
+        viewModel.start()
+        await service.waitForRequests(1)
+        await finish { service.fail() }
+        viewModel.favorite()
+        XCTAssertEqual(store.cats, [])
+    }
+
+    func testSavedFlagFollowsTheStore() async {
+        await loadMilo()
+        viewModel.favorite()
+        store.remove(id: "milo")   // e.g. removed on the favorites tab
+        XCTAssertFalse(viewModel.isCurrentCatSaved)
+    }
+
+    func testFavoriteDoesNotReportAStateTransition() async {
+        await loadMilo()
+        let before = observedStates
+        viewModel.favorite()
+        XCTAssertEqual(observedStates, before, "saving is not a discovery state change")
+        XCTAssertEqual(service.requestCount, 1, "saving never requests a cat")
+    }
+
     // Integration with the real fixture (about 1 s per request).
 
     func testFixtureFailFirstThenRetryReturnsMilo() async {
-        let viewModel = DiscoveryViewModel(service: FixtureCatService(failFirst: true))
+        let viewModel = DiscoveryViewModel(service: FixtureCatService(failFirst: true), favoritesStore: store)
         viewModel.start()
         await viewModel.currentTask?.value
         XCTAssertEqual(viewModel.state, .failed)
@@ -136,7 +199,7 @@ final class DiscoveryViewModelTests: XCTestCase {
     }
 
     func testFixtureNextCyclesLunaLeoMilo() async {
-        let viewModel = DiscoveryViewModel(service: FixtureCatService())
+        let viewModel = DiscoveryViewModel(service: FixtureCatService(), favoritesStore: store)
         viewModel.start()
         await viewModel.currentTask?.value
         var ids: [String] = []

@@ -181,3 +181,31 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 - The agent's first explanation of the crash (the iOS 18 back-deploy shim) was wrong; the deployment-target-26 experiment disproved it before any fix was chosen.
 
 **Accepted/rejected/revised decision.** At this stage, the agent encountered some initial issues; however, these stemmed from discrepancies already present in the assignment template itself, so the matter was resolved quite easily.
+
+---
+
+## Entry 8 — T4: saving from discovery and the favorites screen (2026-12-07)
+
+**Task.** Wire `cat.favorite` to the shared store with "Saved" feedback (R-23), and build the favorites list with `favorites.empty`, `favorite.<id>` and `favorite.remove.<id>`. Test-first.
+
+**Output reviewed.**
+- `Catinder/DiscoveryViewModel.swift`: receives the `FavoritesStore`. `favorite()` saves only in the `loaded` state and does not emit a state change; `isCurrentCatSaved` is read from the store.
+- `Catinder/DiscoveryViewController.swift`: the favorite button calls `favorite()` and shows "Saved" + `heart.fill` while staying enabled. `viewWillAppear` re-renders (no request) so a removal on the other tab resets the feedback.
+- `Catinder/FavoritesViewController.swift`: `UITableView` (classic data source, `reloadData()`), reloads from the store in `viewWillAppear` and after a remove; shows `favorites.empty` when the list is empty. `Catinder/FavoriteCell.swift`: name label `favorite.<id>` (value = id), breed, image, Remove button `favorite.remove.<id>`; identifiers are set on every configure because cells are reused.
+- `Catinder/AccessibilityID.swift`: `favoritesEmpty`, `favorite(_:)`, `favoriteRemove(_:)`. `Catinder/AppComposition.swift`: the store is injected into the discovery view model.
+- Tests: `CatinderUITests/FavoritesUITests.swift` (6: empty state, value + remove button, idempotent double save with "Saved", insertion order + remove + re-add appends, removing the last cat, switching screens keeps both). `CatinderTests/DiscoveryViewModelTests.swift` (+5 favorite tests; a temporary store per test; all tests async and objects released in an async `tearDown`, per R-22).
+
+**Decision.** Implements R-9, R-13, R-14 and R-20 (action), plus the new R-23 ("Saved", stays enabled) and R-24 (no favorites view model).
+
+**Verification.**
+- Red: UI 6/6 failed on missing elements and the "Saved" label; unit tests failed to build on the new API.
+- Green: README command, 48 tests passed (33 unit, 15 UI), no warnings.
+- Simulator: "Saved" after tapping Favorite; Milo and Luna listed in insertion order with Remove buttons; both still listed after terminate + relaunch without reset.
+- Protected files unchanged vs `4fb60e2`.
+
+**Artifacts.** The files above; PLAN.md: R-23, R-24 and run rows.
+
+**Agent mistakes / corrections.**
+- When adding R-23 and R-24 to PLAN.md the agent first inserted them above R-22; the row order was fixed before continuing.
+
+**Accepted/rejected/revised decision.** As in the previous steps, everything is as expected.

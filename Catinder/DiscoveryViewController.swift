@@ -38,6 +38,13 @@ final class DiscoveryViewController: UIViewController {
         viewModel.start()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // A cat may have been removed on the favorites tab: refresh "Saved" (R-23).
+        // Rendering only; no request is started here.
+        render(viewModel.state)
+    }
+
     // MARK: - Rendering
 
     private func render(_ state: DiscoveryViewModel.State) {
@@ -64,6 +71,15 @@ final class DiscoveryViewController: UIViewController {
         setAvailable(retryButton, isFailed)
         setAvailable(nextButton, !isLoading)    // loaded or failed (R-4, option a)
         setAvailable(favoriteButton, cat != nil)
+        renderSavedFeedback()
+    }
+
+    /// R-23: "Saved" with a filled heart once the cat is in the store.
+    /// The button stays enabled; tapping again is a no-op in the store.
+    private func renderSavedFeedback() {
+        let saved = viewModel.isCurrentCatSaved
+        favoriteButton.configuration?.title = saved ? "Saved" : "Favorite"
+        favoriteButton.configuration?.image = UIImage(systemName: saved ? "heart.fill" : "heart")
     }
 
     private func setAvailable(_ button: UIButton, _ available: Bool) {
@@ -107,8 +123,11 @@ final class DiscoveryViewController: UIViewController {
         configure(retryButton, title: "Retry", symbol: "arrow.clockwise", id: AccessibilityID.catRetry) { [weak self] in
             self?.viewModel.retry()
         }
-        // The save action is wired in T4 (R-20); T2 implements its visibility only.
-        configure(favoriteButton, title: "Favorite", symbol: "heart", id: AccessibilityID.catFavorite) {}
+        configure(favoriteButton, title: "Favorite", symbol: "heart", id: AccessibilityID.catFavorite) { [weak self] in
+            guard let self else { return }
+            viewModel.favorite()
+            renderSavedFeedback()
+        }
     }
 
     private func configure(_ button: UIButton, title: String, symbol: String, id: String, action: @escaping () -> Void) {

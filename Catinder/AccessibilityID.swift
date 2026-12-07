@@ -10,4 +10,8 @@ enum AccessibilityID {
     static let catRetry = "cat.retry"
     static let catNext = "cat.next"
     static let catFavorite = "cat.favorite"
+
+    static let favoritesEmpty = "favorites.empty"
+    static func favorite(_ catID: String) -> String { "favorite.\(catID)" }
+    static func favoriteRemove(_ catID: String) -> String { "favorite.remove.\(catID)" }
 }

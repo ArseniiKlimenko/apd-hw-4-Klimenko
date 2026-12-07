@@ -11,7 +11,7 @@ enum AppComposition {
         // The store is created and, if requested, reset before any screen exists.
         let favoritesStore = makeFavoritesStore(configuration: configuration, fileURL: favoritesFileURL)
 
-        let discoveryViewModel = DiscoveryViewModel(service: configuration.makeCatService())
+        let discoveryViewModel = DiscoveryViewModel(service: configuration.makeCatService(), favoritesStore: favoritesStore)
         let discovery = DiscoveryViewController(viewModel: discoveryViewModel)
         let favorites = FavoritesViewController(store: favoritesStore)
 

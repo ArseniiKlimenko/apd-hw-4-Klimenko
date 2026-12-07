@@ -1,3 +1,99 @@
 # Agent worklog
 
-Record prompts, decisions, reviews, and verification.
+AI disclosure: an AI coding agent (Claude Opus 5.5 in the Claude Code desktop app) was used for reading the assignment, running local experiments, proposing options, and drafting code, tests and docs. All decisions are the student's own (see `PLAN.md`, Decisions). The student reviews every diff and makes every git commit. Chat language is Ukrainian; repository docs are in English.
+
+Each entry has: task / output reviewed / decision / verification / artifacts. The agent's own mistakes and corrections are recorded honestly. The "Accepted/rejected/revised decision" section is written by the student.
+
+---
+
+## Entry 1 — Setup: read the assignment, clone, baseline run (2026-12-06)
+
+**Task.** Read `README.md`, `TASKS_AND_GRADES.md`, `SUBMISSION.md`, the sources, starter tests, `.github/workflows/test.yml` and `project.pbxproj`; clone the repository; check the toolchain.
+
+**Output reviewed.**
+- The `Catinder` scheme is not stored in the repo; Xcode autocreates it (`xcodebuild -list` shows it). All three targets use filesystem-synchronized groups, so new files need no project edits.
+- The app target uses `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, Swift 5 mode, iOS 18.0 deployment target. Test targets do not default to MainActor.
+- `FixtureCatService` is `@MainActor`, reads `CATINDER_SCENARIO == "loading"` itself (30 s delay), and `failFirst` fails the first request regardless of breed.
+- Toolchain: Xcode 26.3 (17C529), iPhone 17 simulator, iOS 26.3 runtime. The repository is public.
+
+**Decision.** None needed (read-only).
+
+**Verification.** The README command on the untouched starter gave `TEST SUCCEEDED` (1 unit + 1 UI test, about 1 min). The working tree stayed clean.
+
+**Artifacts.** Clone at `4fb60e2`. Local baseline log (not committed).
+
+**Agent mistakes / corrections.**
+- The agent first cloned into a temporary session folder. When the student asked for the usual assignments folder, the session moved there, but the app does not copy `.git`. The agent noticed and restored `.git` from a fresh clone; `git status` was then clean on `4fb60e2`.
+
+**Accepted/rejected/revised decision.** This is the foundational phase for all assignments in this course; the format that yields the best results from AI has already been determined, so the prompt has been written accordingly.
+
+---
+
+## Entry 2 — Theory and local verification of platform behavior (2026-12-06/07)
+
+**Task.** Explain the assignment and the theory behind it, and verify each UIKit/SwiftUI/XCTest/Foundation claim locally instead of from memory. All experiments ran in scratch copies of the project (not in this repository) with `-only-testing` on the iPhone 17 / iOS 26.3 simulator.
+
+**Output reviewed (verified findings).**
+
+| Finding | Used in |
+|---|---|
+| A disabled button (`isEnabled = false` / SwiftUI `.disabled(true)`) is still `isHittable == true` | R-4 |
+| UIKit `isHidden = true` or `alpha = 0`: the element does not exist and is not hittable. SwiftUI `.hidden()` / `.opacity(0)`: still exists and is hittable. A missing element: `isHittable == false` | R-1, R-4 |
+| UIKit `tabBarItem.accessibilityIdentifier` works; `nav.discovery` has `isSelected == true` on launch. SwiftUI `TabView` (`.tabItem` and the iOS 18 `Tab` API): the identifiers do not reach XCUITest | R-1, R-3 |
+| A `UILabel` `accessibilityValue` is exposed as the static text's `value`; a `UIImageView` with an identifier is found as an image | R-4 |
+| `UserDefaults` and an `.atomic` file write both survived an immediate `app.terminate()` (3/3 each) | R-7 |
+| SwiftUI `onAppear` and `.task` run again after a tab round trip; UIKit `viewDidLoad` does not (`viewWillAppear` does) | R-1, R-14 |
+| Closure, Combine and `@Observable` (via `viewWillLayoutSubviews` and iOS 26 `updateProperties`) all update UIKit. A control property proved the `@Observable` updates come from observation tracking, not from the tap. Combine `@Published` delivers the new value before the property is updated (reading the property inside `sink` gives the old value) | R-2 |
+| `UITableView`, `UIStackView`-in-`UIScrollView` and `UICollectionView` list all expose `favorite.<id>` (value = id) and a hittable `favorite.remove.<id>`, keep the order and remove correctly. Off-screen rows differ, but at most 3 favorites exist | R-9 |
+| `UISegmentedControl`: identifiers on private segment subviews are not found; an identifier on the segment image is found but not hittable; the control has no value by default. Three `UIButton`s + a label work, including `isSelected` | R-11 |
+| Cancelling an in-flight `FixtureCatService` request throws `CancellationError` without advancing the sequence (next `tabby` is `milo`). In `fail-first`, a cancelled first request leaves the failure pending, so the next request fails | R-12, Risks |
+
+**Decision.** The student made R-1 … R-19 (all following the agent's recommendations; see `PLAN.md`).
+
+**Verification.** Every finding above comes from a passing scratch test run. Logs were kept locally and are not committed.
+
+**Artifacts.** No repository changes in this entry.
+
+**Agent mistakes / corrections.**
+- Experiment 1: the agent gave buttons titles equal to their identifiers, so `descendants(...)[id]` matched two elements and the test failed. The subscript also matches labels; fixed by using distinct titles. This is also a rule for the app: visible text must not equal an identifier.
+- Experiment 3: the first "control" property was read in the same callback as the observable one, so it updated along with it and proved nothing. The experiment was redesigned with separate plain-only and observable-only changes.
+- Experiment 5: `UIImage(systemName:)` returns a shared cached instance, so setting an identifier on "each" image overwrote all three. Fixed by using distinct symbols before drawing conclusions.
+- R-9: the agent predicted that making a table cell a single accessibility element would hide the remove button from XCUITest. The experiment did not confirm this; the risk was withdrawn.
+
+**Accepted/rejected/revised decision.** This is also a very important step for ensuring high-quality work. It allows me to review the material, while the agent can immediately test various theoretical aspects of the assignment that we intend to use. Furthermore, since Claude’s memory contains a significant amount of outdated information regarding Swift, it is an excellent practice to have the agent test these components right at the start—before proceeding to the main work to avoid relying on unverified information.
+
+---
+
+## Entry 3 — Plan and decision options (2026-12-07)
+
+**Task.** Produce a plan without code: approach, edge cases and risks per grading category, with the student's decisions marked as R-n options with a recommendation.
+
+**Output reviewed.** Plan with categories A1–A7, decisions R-1 … R-12 and tasks T0–T7.
+
+**Decision.** The student chose R-1 … R-19 one by one; every choice matched the agent's recommendation, so no extra risks were logged.
+
+**Verification.** The student questioned whether part A contained decisions the agent had made alone.
+
+**Artifacts.** None (chat only).
+
+**Agent mistakes / corrections.**
+- Part A was written as if UIKit, the ViewModel and the tab bar had already been chosen, and it contained five choices the agent had not flagged as decisions: a shared store, refresh on appear, write timing, filter persistence and task order. After the student asked, the agent listed them and turned them into R-13 … R-17.
+- Two bonus choices (tap on the active filter, when to update `breed.selection`) were missed at first and added later as R-18 and R-19.
+
+**Accepted/rejected/revised decision.** We established a work plan right at the start to ensure the agent would follow it. I accepted all of the agent’s recommendations, but only after personally analyzing the pros and cons of each decision. In instances where the risks or the implementation details were not fully spelled out, I requested further clarification to ensure that every decision was well-considered. On one occasion, the agent made a decision without consulting me; I pointed this out to him, after which he provided an analysis of his architectural choice, which I then approved.
+
+---
+
+## Entry 4 — T0: PLAN.md and AGENT_WORKLOG.md (2026-12-07)
+
+**Task.** Fill `PLAN.md` (scope, decisions, milestones, acceptance criteria, risks, test runs) and this worklog.
+
+**Output reviewed.** This file and `PLAN.md`.
+
+**Decision.** Docs in English; no logs committed, only short excerpts in the `PLAN.md` run table.
+
+**Verification.** Both files are UTF-8 and exceed 100 non-whitespace characters. `git diff 4fb60e2` is empty for `Catinder/Fixtures.swift`, both starter tests and `Catinder.xcodeproj`.
+
+**Artifacts.** `PLAN.md`, `AGENT_WORKLOG.md`.
+
+**Accepted/rejected/revised decision.** The plan and the worklog were written correctly, so let's move on.

@@ -1,3 +1,119 @@
-# Plan
+# Plan — HW4 Catinder
 
-Describe your design, milestones, and acceptance criteria.
+## Scope
+
+A two-screen UIKit app (discovery + favorites) built on the provided `CatService` / `Cat` / `FixtureCatService`, plus the optional breed-filter bonus.
+
+In scope:
+- Discovery: load one cat at a time, with loading / success / error states, retry and next. Only one request may be in flight.
+- Favorites: idempotent save, insertion order, remove, empty state. Favorites persist across termination and relaunch.
+- Launch handling: `CATINDER_SCENARIO` (`success`, `loading`, `fail-first`, none) and `CATINDER_RESET=1`.
+- Accessibility identifiers and values exactly as specified in `TASKS_AND_GRADES.md`.
+- Bonus: breed filter (`breed.all` / `breed.tabby` / `breed.siamese`, `breed.selection`), persisted across relaunches.
+- Own unit tests (`CatinderTests`) and UI tests (`CatinderUITests`), including fail-first and relaunch scenarios.
+
+Out of scope / must not change:
+- `Catinder/Fixtures.swift` (interfaces, values, delays, order).
+- `CatinderTests/StarterTests.swift`, `CatinderUITests/StarterUITests.swift`.
+- `Catinder.xcodeproj`: no scheme or target changes. New files are picked up by the filesystem-synchronized groups.
+- The reserved grader names `HW4GradingTests.swift` / `HW4GradingTests`. The class name `CatinderUITests` is also taken by the starter test.
+- Any network access. Default (no scenario) launches also use the offline fixture.
+
+Baseline: the starter commit `4fb60e2` passes the README command (2 tests).
+
+## Decisions
+
+All decisions were made by the student. The agent proposed options and a recommendation for each; "Rec." shows whether the recommendation was followed.
+
+| ID | Question | Decision | Reason | Rec. |
+|---|---|---|---|---|
+| R-1 | UIKit or SwiftUI | UIKit | Tab-bar identifiers and `isSelected` reach XCUITest (verified); in SwiftUI they did not on either tab API. `isHidden` removes elements from the accessibility tree (verified); `viewDidLoad` does not re-run on tab switch (verified). The starter is already UIKit. | yes |
+| R-2 | Architecture and UI updates | `@MainActor` ViewModel with an `enum` state + a single `onStateChange` closure | Logic is unit-testable with a fake service and the data flow is explicit. Combine `@Published` emits before the property changes (verified pitfall). `@Observable` auto-tracking works on iOS 26 (verified) but is implicit, and iOS 18 would need an Info.plist key, i.e. a project change. | yes |
+| R-3 | Navigation | `UITabBarController`: tab 0 Discovery (`nav.discovery`), tab 1 Favorites (`nav.favorites`) | "Discovery initially selected" maps to the tab button's `isSelected` (verified true on launch). | yes |
+| R-4 | Visibility per state | loading: spinner only; next/favorite/retry hidden + disabled. loaded: image, name, next, favorite (favorite stays available after saving). failed: error, retry **and next** visible; favorite hidden | A disabled control is still hittable (verified), so controls must be hidden. Next in the error state keeps the "retry available" requirement and survives a grader that taps next after an error. | yes (option a) |
+| R-5 | Prevent two requests in flight | Keep the current `Task` and `guard currentTask == nil` in the ViewModel, plus hidden controls in the UI | Two layers of protection; tests can `await` the stored task. | yes |
+| R-6 | Launch environment handling | Pure `LaunchConfiguration(environment:)` struct; composition root in `SceneDelegate` performs the reset before building any screen | The parsing is unit-testable without launching. Reset only when the value is exactly `"1"`. An unknown or missing scenario uses `FixtureCatService(failFirst: false)`. | yes |
+| R-7 | Persistence mechanism | JSON file in Application Support, written with `.atomic` | Synchronous write, so data is on disk before the call returns. UserDefaults also survived an immediate `terminate()` 3/3 (verified), but that is not a documented guarantee. | yes |
+| R-8 | Persisted data | Full ordered `[Cat]` in a versioned envelope `{"version":1,"cats":[...]}`; a corrupt file reads as empty | The requirement says IDs **and** the associated displayed cat data. `Cat` is already `Codable`. | yes |
+| R-9 | Favorites list UI | `UITableView` with a classic data source + `reloadData()`; row label `favorite.<id>` (value = id), button `favorite.remove.<id>` | All three list options passed identically in XCUITest (verified). The table is the standard, scalable iOS list. | yes |
+| R-10 | Unit-test service | Own controllable fake service + a few integration tests with `FixtureCatService` | Fast and deterministic; the fake can hold a request "in flight" to test double taps. | yes |
+| R-11 | Bonus: do it? Which controls? | Yes, after the base is green. Three `UIButton`s `breed.*` (with `isSelected`) + a visible label `breed.selection` whose value is the key | `UISegmentedControl` segments cannot carry hittable identifiers (verified: subview hack not found; image identifier not hittable). Buttons plus the label pass (verified). | yes |
+| R-12 | Bonus: filter tap while loading | Filters are always available: cancel the current task, await its completion, then request the new filter | Filters are not in the "disable while loading" list. A cancelled fixture request throws `CancellationError` without advancing the sequence (verified). | yes |
+| R-13 | Sharing favorites between screens | One store created in the composition root and injected into both screens | No global state; easy to substitute a temp directory in tests. | yes |
+| R-14 | Favorites screen refresh | Re-read the store in `viewWillAppear`, and reload after its own remove | `viewWillAppear` runs on every tab switch (verified). | yes |
+| R-15 | When to write to disk | Immediately on every change | The process may be killed without lifecycle callbacks. | yes |
+| R-16 | Bonus: filter persistence | Same mechanism (JSON file), separate store | One persistence model; separate responsibilities. | yes |
+| R-17 | Task order | T0 (docs) first, then T1–T7 | Secures the repository-evidence point and keeps the decision log current. | yes |
+| R-18 | Bonus: tap on the already active filter | Every tap requests the next cat for that filter | The spec says selecting a filter requests a cat; one uniform rule. | yes |
+| R-19 | Bonus: when `breed.selection` changes | Immediately on tap (and persisted immediately) | The value is observable right after the tap, even while loading; retry uses the selected filter. | yes |
+
+## Milestones
+
+| # | Task | Decisions | Own tests |
+|---|---|---|---|
+| T0 | `PLAN.md` + `AGENT_WORKLOG.md` | all | — |
+| T1 | `LaunchConfiguration`, composition root, tab bar with placeholder screens | R-1, R-2, R-3, R-6, R-13 | unit: env parsing; UI: nav identifiers hittable, discovery selected |
+| T2 | Discovery ViewModel + screen | R-4, R-5, R-10 | unit (fake + fixture); UI: `success`, `loading`, `fail-first`, next cycle |
+| T3 | `FavoritesStore` (JSON) + reset | R-7, R-8, R-15 | unit: temp directory, order, idempotency, corrupt file |
+| T4 | Favorite button + favorites screen | R-9, R-14 | UI: empty, add, re-add, order, remove, navigation keeps the discovery cat |
+| T5 | Persistence across relaunch | — | UI: terminate + launch without reset; removed stays removed |
+| T6 | Bonus breed filter | R-11, R-12, R-16, R-18, R-19 | unit + UI: selection, cycles, persistence, reset, favorites unchanged |
+| T7 | Full README run, CI check, submission | — | — |
+
+Every task is done test-first: write the tests, run them red for the right reason, implement, run them green. Each task ends with `git diff 4fb60e2 -- Catinder/Fixtures.swift CatinderTests/StarterTests.swift CatinderUITests/StarterUITests.swift Catinder.xcodeproj` being empty.
+
+## Acceptance criteria
+
+### Loading and recovery (3)
+- Launching with `CATINDER_SCENARIO=loading` shows `cat.loading`. `cat.image` and `cat.name` are absent, and `cat.next` / `cat.favorite` are not hittable. `nav.favorites` / `nav.discovery` remain hittable.
+- `success`: the first cat shows `cat.image` and `cat.name` with value `milo`.
+- `fail-first`: `cat.error` and `cat.retry` appear; tapping retry shows `milo` from the same service instance.
+- A double tap never starts a second request (unit test with the fake service).
+
+### Next cat (2)
+- Repeated `cat.next` shows `luna`, `leo`, `milo`.
+- A failed request leaves the error state with retry available.
+
+### Favorites (3)
+- An empty store shows `favorites.empty`.
+- Saving adds `favorite.<id>` (value = id) with `favorite.remove.<id>`. Saving again does not duplicate.
+- Rows are in insertion order, top to bottom. Remove deletes; saving again appends at the end.
+- Switching tabs does not start a request and does not change the displayed cat or the favorites.
+
+### Persistence (2)
+- Favorites (full `Cat` data) survive terminate + launch without `CATINDER_RESET`.
+- A removed cat stays removed after another relaunch.
+- `CATINDER_RESET=1` clears favorites (and the bonus filter) before the first screen. Relaunching without it never clears them.
+
+### Navigation and accessibility (1)
+- `nav.discovery` and `nav.favorites` exist and are hittable. `nav.discovery` is selected on launch.
+- Every control is hittable whenever its action is available.
+
+### Repository evidence (1)
+- `PLAN.md` and `AGENT_WORKLOG.md` exist at the root, are UTF-8, and each has at least 100 non-whitespace characters.
+
+### Bonus (4)
+- `breed.all` / `breed.tabby` / `breed.siamese` set the `breed.selection` value to `all` / `tabby` / `siamese`.
+- Tabby cycles `milo`, `leo`, `milo`; Siamese cycles `luna`. Next and retry use the active filter.
+- The selected filter survives a relaunch; reset restores `all`.
+- Switching filters leaves favorites unchanged; a filtered cat can be saved and removed.
+
+## Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| Build failure | No score at all | Every commit builds and runs its tests; the final run uses the exact README command |
+| "Disabled" mistaken for "not hittable" | Loading category lost | Hide controls (R-4); a UI test in the `loading` scenario asserts `isHittable == false` |
+| Request restarted on tab switch | Favorites category lost | Start the first request once (`viewDidLoad` / ViewModel init); UI test for navigation |
+| Reset at the wrong time or condition | Persistence category lost | Reset only when the value is `"1"`, in the composition root before any screen; unit + relaunch UI tests |
+| Flaky UI tests (timing) | False failures | `waitForExistence` / value predicates with explicit timeouts; the `loading` scenario for pending-state checks |
+| Xcode rewrites `project.pbxproj` | Broken scheme or target | Add files only on disk; check the diff of `Catinder.xcodeproj` before each commit |
+| Name clash with grader files | Ungradable submission | Never use `HW4GradingTests` or `CatinderUITests` as names |
+| `fail-first` + filter tap during the first request | The second request also fails (verified fixture behavior) | Expected: error state with retry; covered by a test in T6 |
+
+## Test runs
+
+| Date | Command | Result | Follow-up |
+|---|---|---|---|
+| 2026-12-06 | README command on the untouched starter (`4fb60e2`) | `TEST SUCCEEDED`: `StarterCatinderTests.testFixtureCyclesOffline` passed, `CatinderUITests.testStarterApplicationLaunches` passed | Baseline for later comparison |
+| 2026-12-06/07 | Scratch-copy experiments (not in the repo), `-only-testing` on `iPhone 17` / iOS 26.3 | All passed; findings are recorded in R-1, R-2, R-4, R-7, R-9, R-11, R-12 and in `AGENT_WORKLOG.md` | Used as evidence for the decisions |

@@ -97,3 +97,31 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 **Artifacts.** `PLAN.md`, `AGENT_WORKLOG.md`.
 
 **Accepted/rejected/revised decision.** The plan and the worklog were written correctly, so let's move on.
+
+---
+
+## Entry 5 — T1: launch configuration, composition root, tab bar (2026-12-07)
+
+**Task.** Parse `CATINDER_SCENARIO` / `CATINDER_RESET` into a pure value, build the app from one composition root, and show a tab bar with `nav.discovery` (initially selected) and `nav.favorites`. Test-first.
+
+**Output reviewed.**
+- `Catinder/LaunchConfiguration.swift`: `Scenario` (`success`, `loading`, `failFirst`, `unspecified`), `shouldReset` (exactly `"1"`), and `makeCatService()` returning a new `FixtureCatService(failFirst:)` on each call.
+- `Catinder/AppComposition.swift`: builds the `UITabBarController` with discovery at index 0. `Catinder/SceneDelegate.swift`: the starter placeholder is replaced by `LaunchConfiguration` + `AppComposition`.
+- `Catinder/DiscoveryViewController.swift`, `Catinder/FavoritesViewController.swift`: placeholder screens that configure their own `tabBarItem` and its identifier. `Catinder/AccessibilityID.swift`: identifier constants.
+- Tests: `CatinderTests/LaunchConfigurationTests.swift` (parsing table, reset values, independence, fixture integration for `fail-first` and new-instance-per-call); `CatinderUITests/NavigationUITests.swift` (initial selection, both tabs hittable, switching, hittable while the `loading` request is pending); `CatinderUITests/CatinderUITestLauncher.swift` (launch helper).
+
+**Decision.** Implements R-1, R-3, R-6 and prepares R-13 (the composition root is where the favorites store will be created in T3). Reset handling itself lands in T3 together with the store; T1 only parses the flag. The visible tab titles "Discover" / "Favorites" differ from the identifiers.
+
+**Verification.**
+- Red: UI tests failed on the starter with `nav.discovery missing` / `nav.favorites missing`; unit tests failed to build with `cannot find 'LaunchConfiguration' in scope`.
+- Green: 10 tests passed (5 new unit, 3 new UI, 2 starter), no compiler warnings.
+- Simulator: Discover is selected on launch; tapping Favorites selects it.
+- The protected-files check caught a change to `Catinder.xcodeproj/project.pbxproj`. The agent did not edit it: the project was open in Xcode, which re-serialized it when the new files appeared (removed the empty `PBXBuildFile` section and trailing blank lines). The change was cosmetic. It was restored with `git restore`, and `build-for-testing` succeeded with the original file. Afterwards `git diff 4fb60e2` is empty for `Catinder/Fixtures.swift`, both starter tests and `Catinder.xcodeproj`.
+
+**Artifacts.** The files listed above; PLAN.md run-table rows for T1.
+
+**Agent mistakes / corrections.**
+- Two assertions in the first red run had no messages, so their failures read only `XCTAssertTrue failed`. Messages were added before implementing.
+- In chat the agent first reported the green run as "9 tests"; the correct count is 10.
+
+**Accepted/rejected/revised decision.** I checked the agent's report for this step and everything went exactly as we planned. I tested it myself, and it all works. It’s really convenient that Claude Code now includes a fully functional iOS simulator; you can test and view the changes the agent makes without ever leaving the application.

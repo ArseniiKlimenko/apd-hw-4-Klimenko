@@ -107,8 +107,8 @@ Every task is done test-first: write the tests, run them red for the right reaso
 | Request restarted on tab switch | Favorites category lost | Start the first request once (`viewDidLoad` / ViewModel init); UI test for navigation |
 | Reset at the wrong time or condition | Persistence category lost | Reset only when the value is `"1"`, in the composition root before any screen; unit + relaunch UI tests |
 | Flaky UI tests (timing) | False failures | `waitForExistence` / value predicates with explicit timeouts; the `loading` scenario for pending-state checks |
-| Xcode rewrites `project.pbxproj` | Broken scheme or target | Add files only on disk; check the diff of `Catinder.xcodeproj` before each commit |
-| Name clash with grader files | Ungradable submission | Never use `HW4GradingTests` or `CatinderUITests` as names |
+| Xcode rewrites `project.pbxproj` | Broken scheme or target | Add files only on disk; check the diff of `Catinder.xcodeproj` before each commit. Observed in T1: open Xcode re-serialized the file when new files appeared (cosmetic only); restored with `git restore` |
+| Name clash with grader files | Ungradable submission | Never use `HW4GradingTests` or `CatinderUITests` as names. Shared UI-test helpers use `Catinder`-prefixed type names (`CatinderUITestLauncher`), not generic extensions on `XCUIApplication`, because grader files compile into the same target |
 | `fail-first` + filter tap during the first request | The second request also fails (verified fixture behavior) | Expected: error state with retry; covered by a test in T6 |
 
 ## Test runs
@@ -117,3 +117,6 @@ Every task is done test-first: write the tests, run them red for the right reaso
 |---|---|---|---|
 | 2026-12-06 | README command on the untouched starter (`4fb60e2`) | `TEST SUCCEEDED`: `StarterCatinderTests.testFixtureCyclesOffline` passed, `CatinderUITests.testStarterApplicationLaunches` passed | Baseline for later comparison |
 | 2026-12-06/07 | Scratch-copy experiments (not in the repo), `-only-testing` on `iPhone 17` / iOS 26.3 | All passed; findings are recorded in R-1, R-2, R-4, R-7, R-9, R-11, R-12 and in `AGENT_WORKLOG.md` | Used as evidence for the decisions |
+| 2026-12-07 | T1 red: `-only-testing:CatinderUITests/NavigationUITests` on the starter app | `TEST FAILED` as expected: `nav.discovery missing`, `nav.favorites missing` (3/3 failed) | Implement the tab bar |
+| 2026-12-07 | T1 red: `-only-testing:CatinderTests/LaunchConfigurationTests` | Build failed as expected: `cannot find 'LaunchConfiguration' in scope` | Implement `LaunchConfiguration` |
+| 2026-12-07 | T1 green: `-only-testing` `LaunchConfigurationTests`, `NavigationUITests` + both starter tests | `TEST SUCCEEDED`: 10 tests, 0 failures, no compiler warnings | Simulator screenshots: Discover selected on launch; Favorites selected after tap |

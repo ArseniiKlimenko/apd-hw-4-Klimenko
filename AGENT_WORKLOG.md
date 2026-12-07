@@ -292,3 +292,24 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 - The agent's first unsaved long-press test also asserted the label stays "Favorite". UIKit treats a long press on a button without a menu as a tap, which saves. The test was over-specified and now only asserts that no removal menu appears.
 
 **Accepted/rejected/revised decision.** Everything is done. I also made the cats different colors and added the ability to remove cats from your favorites list directly from the Discovery screen—it’s just more intuitive and convenient that way.
+
+---
+
+## Entry 12 — T7: final verification and submission prep (2026-12-08)
+
+**Task.** Run the exact README command on a clean tree, audit the repository before submission, then (after the student's push) check CI and verify a clean clone of the submitted SHA.
+
+**Output reviewed.**
+- README command at `43940b2` on a clean working tree: `TEST SUCCEEDED`, 80 tests (51 unit: BreedFilterStore 6, CatAppearance 2, DiscoveryViewModel 26, FavoritesStore 11, LaunchConfiguration 5, starter 1; 29 UI: BreedFilter 6, Discovery 5, FavoriteMenu 3, Favorites 6, Navigation 3, Persistence 5, starter 1), no warnings.
+- Audit: `Catinder/Fixtures.swift`, both starter tests, `Catinder.xcodeproj` and `.github` are unchanged vs `4fb60e2`. No `HW4GradingTests` file or class; `CatinderUITests` is only the starter's class. No `.DS_Store`, `xcuserdata`, DerivedData, `.xcresult` or logs are tracked. Both docs are UTF-8 and far above 100 non-whitespace characters. No network APIs in app code. No absolute paths or personal data in tracked files.
+
+**Decision.** R-26: the clean-clone result of the submitted SHA is reported in chat, not committed, so the verified SHA is the submitted SHA.
+
+**Verification.** As above. CI status and the clean-clone run follow after the push.
+
+**Artifacts.** PLAN.md run row; this entry.
+
+**Agent mistakes / corrections.**
+- The first class-name audit used `\b` in `git grep -E`, which did not match and returned nothing, not even the starter's `CatinderUITests`. The agent noticed the impossible empty result and reran the check with an explicit pattern.
+
+**Accepted/rejected/revised decision.** I completed this assignment and it was very interesting to see how many of the things we covered actually work in practice, even in such a small-scale example.

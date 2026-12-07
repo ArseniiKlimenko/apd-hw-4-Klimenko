@@ -19,6 +19,12 @@ enum CatinderUITestLauncher {
 
     static let timeout: TimeInterval = 10
 
+    /// Values (cat IDs) of the visible `favorite.<id>` elements, top to bottom.
+    static func favoriteIDsTopToBottom(in app: XCUIApplication) -> [String] {
+        let rows = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'favorite.'")).allElementsBoundByIndex
+        return rows.sorted { $0.frame.minY < $1.frame.minY }.compactMap { $0.value as? String }
+    }
+
     /// Waits until `element` exists and its accessibility value equals `value`.
     @discardableResult
     static func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = timeout) -> Bool {

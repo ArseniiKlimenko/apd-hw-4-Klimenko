@@ -209,3 +209,28 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 - When adding R-23 and R-24 to PLAN.md the agent first inserted them above R-22; the row order was fixed before continuing.
 
 **Accepted/rejected/revised decision.** As in the previous steps, everything is as expected.
+
+---
+
+## Entry 9 — T5: persistence across real relaunches (2026-12-07)
+
+**Task.** Prove with UI tests that favorites survive `terminate` + `launch` without `CATINDER_RESET`, that removed cats stay removed, and that reset works for later launches too. Persistence already existed (T3/T4), so the red run used mutation checks (R-25).
+
+**Output reviewed.**
+- `CatinderUITests/PersistenceUITests.swift` (5 tests): saved cats survive a relaunch in order; a removed cat stays removed across two relaunches; reset on a later launch clears favorites, and a relaunch without reset after it is still empty; "Saved" feedback follows the disk in both directions; a relaunch in another scenario (`fail-first`) keeps favorites. Every relaunch is a new `XCUIApplication`.
+- `CatinderUITests/CatinderUITestLauncher.swift`: `favoriteIDsTopToBottom(in:)` moved here from `FavoritesUITests`, which now uses it.
+
+**Decision.** New R-25: red runs for already-working behaviour come from mutants in a scratch copy, never from breaking the repository code.
+
+**Verification.**
+- Mutant A (`save()` never writes) and mutant B (removal not written) were built from the working tree in scratch copies, with `project.pbxproj` taken from git.
+- First version on mutant A: three tests failed, but two were too weak. The feedback test passed because a stale file from earlier runs happened to contain `milo`. The reset test passed because reset clears memory, so the same launch looks empty even when nothing is written. Fixes: the feedback test now checks both directions (save → relaunch → "Saved"; remove → relaunch → "Favorite"); the reset test adds a relaunch without reset that must still be empty, as in the grader's flow.
+- Strengthened tests: mutant A 5/5 failed; mutant B 2/5 failed (exactly the tests that remove a cat).
+- Green: README command, 53 tests passed (33 unit, 20 UI), no warnings. Protected files unchanged vs `4fb60e2`.
+
+**Artifacts.** `CatinderUITests/PersistenceUITests.swift`, `CatinderUITests/CatinderUITestLauncher.swift`, `CatinderUITests/FavoritesUITests.swift`; PLAN.md: R-25 and run rows. The mutant copies were scratch-only and are not committed.
+
+**Agent mistakes / corrections.**
+- Two of the agent's first persistence tests could pass with broken persistence (stale disk state; reset checked only within one launch). The mutation check exposed both, and both were strengthened before the green run.
+
+**Accepted/rejected/revised decision.** As in previous assignments, I used what I call a "mutant" method to verify the tests—specifically, to check that they remained green when changes were introduced to the main codebase. This proved effective once again, allowing us to identify areas where the tests needed to be strengthened.

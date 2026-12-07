@@ -42,8 +42,7 @@ final class FavoritesUITests: XCTestCase {
 
     /// IDs of the visible favorites, top to bottom.
     private func favoriteIDsTopToBottom() -> [String] {
-        let rows = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'favorite.'")).allElementsBoundByIndex
-        return rows.sorted { $0.frame.minY < $1.frame.minY }.compactMap { $0.value as? String }
+        Launcher.favoriteIDsTopToBottom(in: app)
     }
 
     private func waitUntilGone(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {

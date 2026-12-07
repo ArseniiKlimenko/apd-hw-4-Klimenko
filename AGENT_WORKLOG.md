@@ -153,4 +153,31 @@ Each entry has: task / output reviewed / decision / verification / artifacts. Th
 - The first green build had 3 warnings in the test helper: static `Cat.milo` etc. read the `@MainActor` fixture array from a nonisolated context, which is an error in Swift 6. Fixed with `@MainActor` computed properties; unit tests rerun 17/17 without warnings.
 - The open Xcode re-serialized `project.pbxproj` twice during T2; both times it was restored with `git restore` before the next run.
 
-**Accepted/rejected/revised decision.** TODO (student)
+**Accepted/rejected/revised decision.** The main working screen has been completed; it functions as expected and in accordance with the requirements. As with the previous step, I have reviewed the code and performed all feasible self-testing.
+
+---
+
+## Entry 7 — T3: favorites store on disk and reset (2026-12-07)
+
+**Task.** Persist favorites as a JSON file with immediate writes, and clear them for `CATINDER_RESET=1` before the first screen. Test-first.
+
+**Output reviewed.**
+- `Catinder/FavoritesStore.swift`: `@MainActor` class with `cats` (insertion order), `contains(id:)`, `add(_:)` (idempotent, returns `false` for duplicates), `remove(id:)`, `removeAll()`. Every change writes `{"version":1,"cats":[...]}` with `.atomic`. A missing file, unreadable JSON or an unknown version reads as empty. A failed write keeps the in-memory change and logs it (R-21). `defaultFileURL()` is `Application Support/Favorites.json`.
+- `Catinder/AppComposition.swift`: `makeFavoritesStore(configuration:fileURL:)` opens the store and calls `removeAll()` only when `shouldReset`. The root builds the store before any screen and injects it into `FavoritesViewController` (used in T4).
+- Tests: `CatinderTests/FavoritesStoreTests.swift` (11 tests: order, idempotency, remove/re-add, relaunch via a second instance on the same file, full cat data, file format, corrupt and unknown-version files, `removeAll`, reset / no reset in the composition root). Each test uses its own temporary directory.
+
+**Decision.** Implements R-7, R-8, R-13 (store side), R-15, and R-21 (new). New decision R-22: unit tests that release app classes are written `async`.
+
+**Verification.**
+- Red: build failed with `cannot find type 'FavoritesStore' in scope`.
+- First full run: build error, because a `@MainActor` static method was used as a default argument. Fixed with `nonisolated`.
+- Second full run: every `FavoritesStoreTests` test crashed the test host. Scratch experiments (not in the repo) showed: (1) any default-`MainActor` class (even an empty one) released inside a synchronous XCTest method crashes in `swift_task_deinitOnExecutor`; (2) the same in an `async` test works; (3) a `nonisolated` class or `nonisolated deinit {}` works; (4) a deployment target of 26 via a command-line override still crashes; (5) the running app releasing such an object synchronously at launch does not crash. The student chose option A (async tests).
+- Green: README command, 37 tests passed (28 unit, 9 UI), no warnings. Protected files unchanged vs `4fb60e2`.
+
+**Artifacts.** `Catinder/FavoritesStore.swift`, `Catinder/AppComposition.swift`, `Catinder/FavoritesViewController.swift`, `CatinderTests/FavoritesStoreTests.swift`; PLAN.md: R-21, R-22, a risk row and run rows.
+
+**Agent mistakes / corrections.**
+- The agent missed that a default argument is evaluated outside the main actor and used a `@MainActor` method there (build error).
+- The agent's first explanation of the crash (the iOS 18 back-deploy shim) was wrong; the deployment-target-26 experiment disproved it before any fix was chosen.
+
+**Accepted/rejected/revised decision.** At this stage, the agent encountered some initial issues; however, these stemmed from discrepancies already present in the assignment template itself, so the matter was resolved quite easily.

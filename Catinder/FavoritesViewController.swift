@@ -1,8 +1,11 @@
 import UIKit
 
-/// Favorites tab. T1: placeholder; T4 adds the list.
+/// Favorites tab. Receives the shared store (T3); T4 adds the list.
 final class FavoritesViewController: UIViewController {
-    init() {
+    private let store: FavoritesStore
+
+    init(store: FavoritesStore) {
+        self.store = store
         super.init(nibName: nil, bundle: nil)
         tabBarItem = UITabBarItem(title: "Favorites", image: UIImage(systemName: "heart"), selectedImage: UIImage(systemName: "heart.fill"))
         tabBarItem.accessibilityIdentifier = AccessibilityID.navFavorites
